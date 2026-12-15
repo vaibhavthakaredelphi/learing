@@ -656,12 +656,45 @@
 
   #noteModal textarea::placeholder { color: rgba(210, 153, 34, 0.45); }
 
+  #noteModal textarea.ro-note { color: var(--text); cursor: default; }
+
   .note-modal-hint {
     font-size: 10.5px;
     color: var(--text-faint);
     margin-top: 10px;
     text-align: right;
   }
+
+  #roBanner {
+    display: none;
+    margin-top: 12px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border: 1px dashed rgba(210, 153, 34, 0.45);
+    background: var(--note-dim);
+    color: var(--note);
+    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 11.5px;
+  }
+
+  #roBanner.show { display: flex; }
+
+  #roBanner .btn {
+    background: transparent;
+    color: var(--note);
+    border-color: rgba(210, 153, 34, 0.35);
+  }
+
+  #roBanner .btn:hover { color: var(--note); border-color: rgba(210, 153, 34, 0.6); }
+
+  .ro-off { display: none !important; }
+
+  body.readonly .topic-row { cursor: default; }
+  body.readonly .topic-row:hover .topic-name { color: var(--text); }
+  body.readonly .topic-row input[type="checkbox"] { cursor: default; }
+  body.readonly .topic-row input[type="checkbox"]:disabled { opacity: 1; }
 
   @media (max-width: 560px) {
     .app { flex-direction: column; }
@@ -740,7 +773,7 @@
       <button class="btn note-modal-close" id="noteModalClose" type="button">done</button>
     </div>
     <textarea id="noteModalText" placeholder="notes… (what you learned, commands, links, what to revisit)&#10;&#10;paste screenshots with ctrl+v" spellcheck="false"></textarea>
-    <div class="note-modal-hint">autosaves as you type · syncs to github · esc or done to close</div>
+    <div class="note-modal-hint" id="noteModalHint">autosaves as you type · syncs to github · esc or done to close</div>
   </div>
 </div>
 
@@ -753,15 +786,19 @@
         <span class="cursor"></span>
       </div>
       <div class="toolbar">
-        <button class="btn" id="exportBtn">export</button>
-        <button class="btn" id="importBtn">import</button>
-        <button class="btn" id="syncBtn">sync: off</button>
+        <button class="btn ro-edit" id="exportBtn">export</button>
+        <button class="btn ro-edit" id="importBtn">import</button>
+        <button class="btn ro-edit" id="syncBtn">sync: off</button>
         <button class="btn" id="lockBtn">lock</button>
-        <button class="btn danger" id="resetBtn">reset</button>
+        <button class="btn danger ro-edit" id="resetBtn">reset</button>
         <input type="file" id="importFile" accept=".json" hidden>
       </div>
     </div>
     <div class="progress-wrap">
+      <div id="roBanner">
+        <span>read-only — sign in with the owner password to make changes</span>
+        <button class="btn" id="roLockBtn" type="button">lock</button>
+      </div>
       <div class="progress-meta">
         <span id="progressLabel">0 / 0 topics</span>
         <span class="pct" id="progressPct">0%</span>
@@ -1091,18 +1128,21 @@ function render() {
       const row = document.createElement("label");
       row.className = "topic-row";
 
-      const cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.checked = isDone;
-      cb.addEventListener("change", () => {
-        if (cb.checked) state.done[k] = true;
-        else delete state.done[k];
-        save();
-        schedulePush();
-        topic.classList.toggle("done", cb.checked);
-        updateSectionCount(section, sec);
-        updateProgress();
-      });
+      if (!readOnly) {
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = isDone;
+        cb.addEventListener("change", () => {
+          if (cb.checked) state.done[k] = true;
+          else delete state.done[k];
+          save();
+          schedulePush();
+          topic.classList.toggle("done", cb.checked);
+          updateSectionCount(section, sec);
+          updateProgress();
+        });
+        row.appendChild(cb);
+      }
 
       const label = document.createElement("span");
       label.className = "topic-name";
@@ -1111,30 +1151,36 @@ function render() {
       const noteBtn = document.createElement("button");
       noteBtn.type = "button";
       noteBtn.className = "note-toggle" + (note ? " has-note" : "");
-      noteBtn.textContent = note ? "note •" : "note +";
+      noteBtn.textContent = note ? (readOnly ? "note view" : "note •") : "note +";
       noteBtn.addEventListener("click", e => {
         e.preventDefault();
-        openNoteModal(k, name, noteBtn);
+        if (readOnly) {
+          if (!note) return;
+          openNoteReadonly(k, name);
+        } else {
+          openNoteModal(k, name, noteBtn);
+        }
       });
 
-      const clipBtn = document.createElement("button");
-      clipBtn.type = "button";
-      clipBtn.className = "note-toggle clip-btn";
-      clipBtn.textContent = "clip +";
-      clipBtn.title = "attach files";
-      clipBtn.addEventListener("click", e => {
-        e.preventDefault();
-        const picker = document.createElement("input");
-        picker.type = "file";
-        picker.multiple = true;
-        picker.addEventListener("change", () => { addFiles(picker.files, k); });
-        picker.click();
-      });
-
-      row.appendChild(cb);
       row.appendChild(label);
       row.appendChild(noteBtn);
-      row.appendChild(clipBtn);
+
+      if (!readOnly) {
+        const clipBtn = document.createElement("button");
+        clipBtn.type = "button";
+        clipBtn.className = "note-toggle clip-btn";
+        clipBtn.textContent = "clip +";
+        clipBtn.title = "attach files";
+        clipBtn.addEventListener("click", e => {
+          e.preventDefault();
+          const picker = document.createElement("input");
+          picker.type = "file";
+          picker.multiple = true;
+          picker.addEventListener("change", () => { addFiles(picker.files, k); });
+          picker.click();
+        });
+        row.appendChild(clipBtn);
+      }
 
       const attArea = document.createElement("div");
       attArea.className = "att-area";
@@ -1143,17 +1189,19 @@ function render() {
       topic.appendChild(row);
       topic.appendChild(attArea);
 
-      ["dragenter", "dragover"].forEach(ev => {
-        topic.addEventListener(ev, e => { e.preventDefault(); topic.classList.add("dragover"); });
-      });
-      ["dragleave", "drop"].forEach(ev => {
-        topic.addEventListener(ev, e => { e.preventDefault(); topic.classList.remove("dragover"); });
-      });
-      topic.addEventListener("drop", e => {
-        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
-          addFiles(e.dataTransfer.files, k);
-        }
-      });
+      if (!readOnly) {
+        ["dragenter", "dragover"].forEach(ev => {
+          topic.addEventListener(ev, e => { e.preventDefault(); topic.classList.add("dragover"); });
+        });
+        ["dragleave", "drop"].forEach(ev => {
+          topic.addEventListener(ev, e => { e.preventDefault(); topic.classList.remove("dragover"); });
+        });
+        topic.addEventListener("drop", e => {
+          if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+            addFiles(e.dataTransfer.files, k);
+          }
+        });
+      }
 
       section.appendChild(topic);
     });
@@ -1340,8 +1388,12 @@ function sha256(ascii) {
 }
 
 const PASS_HASH = "564c2b1c36ac8240a504c60106b86516c81ccaa86344402a55fbc669bc7cc78f";
+const VIEW_HASH = "784e9f183001fad9ee0f8f56abc1493dc1f2a7994d720c96aad134777ecfc9ef";
 const SESSION_KEY = "devops-unlocked";
+const RO_SESSION_KEY = "devops-readonly";
 let failCount = 0;
+let readOnly = false;
+try { readOnly = sessionStorage.getItem(RO_SESSION_KEY) === "1"; } catch (err) { readOnly = false; }
 
 const lockEl = document.getElementById("lock");
 const lockForm = document.getElementById("lockForm");
@@ -1361,12 +1413,42 @@ function hideLock() {
   document.body.classList.remove("locked");
 }
 
+function applyReadOnly() {
+  document.querySelectorAll(".ro-off").forEach(el => el.classList.remove("ro-off"));
+  if (!readOnly) {
+    document.body.classList.remove("readonly");
+    document.getElementById("roBanner").classList.remove("show");
+    if (typeof render === "function") render();
+    return;
+  }
+  document.body.classList.add("readonly");
+  document.getElementById("roBanner").classList.add("show");
+  document.querySelectorAll(".ro-edit").forEach(el => el.classList.add("ro-off"));
+  if (typeof render === "function") render();
+}
+
 lockForm.addEventListener("submit", e => {
   e.preventDefault();
-  if (sha256(lockPass.value) === PASS_HASH) {
-    try { sessionStorage.setItem(SESSION_KEY, "1"); } catch (err) {}
+  const hash = sha256(lockPass.value);
+  if (hash === PASS_HASH) {
+    readOnly = false;
+    try {
+      sessionStorage.removeItem(RO_SESSION_KEY);
+      sessionStorage.setItem(SESSION_KEY, "1");
+    } catch (err) {}
     failCount = 0;
+    applyReadOnly();
     hideLock();
+  } else if (hash === VIEW_HASH) {
+    readOnly = true;
+    try {
+      sessionStorage.setItem(RO_SESSION_KEY, "1");
+      sessionStorage.removeItem(SESSION_KEY);
+    } catch (err) {}
+    failCount = 0;
+    applyReadOnly();
+    hideLock();
+    roFetchRemote();
   } else {
     failCount++;
     lockErr.textContent = "access denied" + (failCount >= 3 ? " — " + failCount + " failed attempts" : "");
@@ -1377,13 +1459,27 @@ lockForm.addEventListener("submit", e => {
   }
 });
 
+document.getElementById("roLockBtn").addEventListener("click", () => {
+  try {
+    sessionStorage.removeItem(RO_SESSION_KEY);
+    sessionStorage.removeItem(SESSION_KEY);
+  } catch (err) {}
+  showLock();
+});
+
 document.getElementById("lockBtn").addEventListener("click", () => {
-  try { sessionStorage.removeItem(SESSION_KEY); } catch (err) {}
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(RO_SESSION_KEY);
+  } catch (err) {}
   showLock();
 });
 
 try {
-  if (sessionStorage.getItem(SESSION_KEY) === "1") hideLock();
+  if (readOnly || sessionStorage.getItem(SESSION_KEY) === "1") {
+    applyReadOnly();
+    hideLock();
+  }
 } catch (err) { document.body.classList.add("locked"); }
 
 const noteModal = document.getElementById("noteModal");
@@ -1392,8 +1488,22 @@ const noteModalTopic = document.getElementById("noteModalTopic");
 let noteModalKey = null;
 let noteModalBtn = null;
 
+function openNoteReadonly(k, name) {
+  noteModalKey = null;
+  noteModalBtn = null;
+  noteModalTopic.textContent = "cat " + name + " — read-only";
+  noteModalText.value = state.notes[k] || "";
+  noteModalText.readOnly = true;
+  noteModalText.classList.add("ro-note");
+  document.getElementById("noteModalHint").textContent = "read-only — sign in with the owner password to edit";
+  noteModal.classList.remove("hidden");
+}
+
 function closeNoteModal() {
   noteModal.classList.add("hidden");
+  noteModalText.readOnly = false;
+  noteModalText.classList.remove("ro-note");
+  document.getElementById("noteModalHint").textContent = "autosaves as you type · syncs to github · esc or done to close";
   noteModalKey = null;
   noteModalBtn = null;
 }
@@ -1402,13 +1512,16 @@ function openNoteModal(k, name, btn) {
   noteModalKey = k;
   noteModalBtn = btn || null;
   noteModalTopic.textContent = "✎ " + name;
+  noteModalText.readOnly = false;
+  noteModalText.classList.remove("ro-note");
+  document.getElementById("noteModalHint").textContent = "autosaves as you type · syncs to github · esc or done to close";
   noteModalText.value = state.notes[k] || "";
   noteModal.classList.remove("hidden");
   setTimeout(() => noteModalText.focus(), 50);
 }
 
 noteModalText.addEventListener("input", () => {
-  if (!noteModalKey) return;
+  if (!noteModalKey || readOnly) return;
   const v = noteModalText.value.trim();
   if (v) {
     state.notes[noteModalKey] = noteModalText.value;
@@ -1676,11 +1789,45 @@ document.getElementById("syncClear").addEventListener("click", () => {
   } catch (e) {}
 })();
 
+async function roFetchRemote() {
+  try {
+    const r = await fetch("data/progress.json", { cache: "no-store" });
+    if (!r.ok) return;
+    const data = await r.json();
+    if (!data || typeof data !== "object") return;
+    state.done = data.done || {};
+    state.notes = data.notes || {};
+    pruneState();
+    save();
+    render();
+  } catch (e) {}
+}
+
+(function setupViewLink() {
+  try {
+    const q = new URLSearchParams(location.search);
+    if (q.get("view") === null) return;
+    history.replaceState(null, "", location.pathname + location.hash);
+    const already = sessionStorage.getItem(RO_SESSION_KEY) === "1" || sessionStorage.getItem(SESSION_KEY) === "1";
+    if (!already) showLock();
+    if (sessionStorage.getItem(RO_SESSION_KEY) !== "1") {
+      const hint = document.getElementById("lockErr");
+      hint.textContent = "team access — enter the view password";
+      hint.style.color = "var(--note)";
+    }
+  } catch (e) {}
+})();
+
 load();
+if (readOnly) applyReadOnly();
 initFiles().then(render).catch(render);
 updateLastSaved();
 updateSyncBtn();
-syncInit();
+if (!readOnly) {
+  syncInit();
+} else {
+  roFetchRemote();
+}
 </script>
 </body>
 </html>
