@@ -754,7 +754,7 @@
     <input type="text" id="syncRepo" value="vaibhavthakaredelphi/learing" autocomplete="off">
     <label class="modal-label" for="syncBranch">branch</label>
     <input type="text" id="syncBranch" value="main" autocomplete="off">
-    <div class="modal-note">fine-grained token: github → settings → developer settings → only this repo → contents read/write. your ticks + notes become public in the repo. attachments stay in this browser only.</div>
+    <div class="modal-note">fine-grained token: github → settings → developer settings → only this repo → contents read/write. your ticks, notes and photos become public in the repo.</div>
     <div class="modal-btns">
       <button class="btn" id="syncSave" type="button">save</button>
       <button class="btn" id="syncNow" type="button">sync now</button>
@@ -773,7 +773,7 @@
       <button class="btn note-modal-close" id="noteModalClose" type="button">done</button>
     </div>
     <textarea id="noteModalText" placeholder="notes… (what you learned, commands, links, what to revisit)&#10;&#10;paste screenshots with ctrl+v" spellcheck="false"></textarea>
-    <div class="note-modal-hint" id="noteModalHint">autosaves as you type · syncs to github · esc or done to close</div>
+    <div class="note-modal-hint" id="noteModalHint">autosaves as you type · photos sync to github · esc or done to close</div>
   </div>
 </div>
 
@@ -809,7 +809,7 @@
       <span class="l-done">done</span>
       <span class="l-note">has note</span>
       <span class="l-clip">has file</span>
-      <span class="l-hint">ticks/notes in localStorage · files in IndexedDB · export to move devices</span>
+      <span class="l-hint">ticks/notes/photos sync to github · export to move devices</span>
     </div>
   </div>
 </header>
@@ -852,7 +852,7 @@ function ROADMAP() { return TRACKS[activeTrack].sections; }
 
 const STORAGE_KEY = "devops-roadmap-progress-v1";
 const MAX_FILE_MB = 25;
-let state = { done: {}, notes: {}, attachments: {} };
+let state = { done: {}, notes: {}, attachments: {}, attach: {} };
 let fileCache = {};
 let filesOK = true;
 
@@ -872,6 +872,9 @@ function pruneState() {
   Object.keys(state.notes).forEach(k => {
     if (!valid.has(k)) { delete state.notes[k]; changed = true; }
   });
+  Object.keys(state.attach).forEach(k => {
+    if (!valid.has(k)) { delete state.attach[k]; changed = true; }
+  });
   return changed;
 }
 
@@ -884,9 +887,10 @@ function load() {
         state.done = parsed.done || {};
         state.notes = parsed.notes || {};
         state.attachments = parsed.attachments || {};
+        state.attach = parsed.attach || {};
       }
     }
-  } catch (e) { state = { done: {}, notes: {}, attachments: {} }; }
+  } catch (e) { state = { done: {}, notes: {}, attachments: {}, attach: {} }; }
   if (pruneState()) save();
 }
 
@@ -966,22 +970,31 @@ function addFiles(fileList, k) {
       added++;
     }).catch(() => { skipped++; });
   });
-  Promise.all(work).then(() => {
+  Promise.all(work).then(async () => {
     save();
     renderTopicExtras(k);
     if (added) toast(added + " file" + (added > 1 ? "s" : "") + " attached");
     if (skipped) toast(skipped + " skipped (over " + MAX_FILE_MB + " MB or storage error)");
+    for (const id of (state.attachments[k] || [])) {
+      if (fileCache[id] && !attachMetaFor(id)) await uploadAttachment(id, k);
+    }
   });
 }
 
 function deleteFile(id, k) {
+  const meta = attachMetaFor(id);
   const list = state.attachments[k] || [];
   const i = list.indexOf(id);
   if (i > -1) list.splice(i, 1);
   if (!list.length) delete state.attachments[k];
   if (fileCache[id]) { URL.revokeObjectURL(fileCache[id].url); delete fileCache[id]; }
   idbRun(store => store.delete(id)).catch(() => {});
+  if (meta) {
+    removeAttachMeta(id, k);
+    deleteAttachmentRemote(meta, k);
+  }
   save();
+  schedulePush(1000);
   renderTopicExtras(k);
 }
 
@@ -999,6 +1012,132 @@ function b64ToBlob(b64, type) {
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return new Blob([bytes], { type: type || "application/octet-stream" });
+}
+
+const ATTACH_DIR = "attachments";
+const ATTACH_UPLOAD_MAX = 20 * 1048576;
+
+function extFor(type) {
+  const map = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", "application/pdf": ".pdf", "text/plain": ".txt" };
+  return map[type] || "";
+}
+
+function attachMetaList(k) { return state.attach[k] || (state.attach[k] = []); }
+
+function attachMetaFor(id) {
+  for (const k of Object.keys(state.attach)) {
+    const m = state.attach[k].find(x => x.id === id);
+    if (m) return m;
+  }
+  return null;
+}
+
+function removeAttachMeta(id, k) {
+  const list = state.attach[k];
+  if (!list) return null;
+  const i = list.findIndex(x => x.id === id);
+  if (i < 0) return null;
+  return list.splice(i, 1)[0];
+}
+
+async function uploadAttachment(id, k) {
+  const rec = fileCache[id];
+  if (!rec) return;
+  if (!syncCfg || !syncCfg.token) return;
+  if (rec.size > ATTACH_UPLOAD_MAX) { toast("file over 20 MB — kept on this device only"); return; }
+  try {
+    const data = await blobToB64(rec.blob);
+    const path = ATTACH_DIR + "/" + k.replace("/", "-") + "/" + id + extFor(rec.type);
+    const r = await ghApi("/repos/" + syncCfg.repo + "/contents/" + path, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "attach: " + (rec.name || id), content: data, branch: syncCfg.branch })
+    });
+    if (r.ok) {
+      const j = await r.json();
+      removeAttachMeta(id, k);
+      attachMetaList(k).push({ id: id, name: rec.name, type: rec.type, size: rec.size, path: (j.content && j.content.path) || path, sha: (j.content && j.content.sha) || "" });
+      save();
+      renderTopicExtras(k);
+      schedulePush(1000);
+    } else if (r.status === 401) {
+      toast("photo not synced — token invalid");
+    } else {
+      toast("photo sync failed (" + r.status + ")");
+    }
+  } catch (e) {
+    toast("photo sync failed — offline?");
+  }
+}
+
+async function deleteAttachmentRemote(meta, k) {
+  if (!syncCfg || !syncCfg.token || !meta.path || !meta.sha) return;
+  try {
+    await ghApi("/repos/" + syncCfg.repo + "/contents/" + meta.path, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "attach: remove " + (meta.name || meta.id), sha: meta.sha, branch: syncCfg.branch })
+    });
+  } catch (e) {}
+}
+
+async function backfillAttachments() {
+  if (!syncCfg || !syncCfg.token || !filesOK) return;
+  const work = [];
+  Object.keys(state.attachments).forEach(k => {
+    (state.attachments[k] || []).forEach(id => {
+      const rec = fileCache[id];
+      if (rec && !attachMetaFor(id) && rec.size <= ATTACH_UPLOAD_MAX) work.push({ id, k });
+    });
+  });
+  if (!work.length) return;
+  toast("syncing " + work.length + " photo" + (work.length > 1 ? "s" : "") + " to github…");
+  for (const w of work) {
+    await uploadAttachment(w.id, w.k);
+  }
+}
+
+function metaById(id) {
+  const m = attachMetaFor(id);
+  if (m) return m;
+  for (const k of Object.keys(state.attach)) {
+    const hit = (state.attach[k] || []).find(x => x.id === id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+async function downloadAttachment(id, k) {
+  const meta = metaById(id);
+  if (!meta || !meta.path) return;
+  try {
+    const r = await fetch("https://raw.githubusercontent.com/" + (syncCfg && syncCfg.repo ? syncCfg.repo : "vaibhavthakaredelphi/learing") + "/main/" + meta.path);
+    if (!r.ok) return;
+    const blob = await r.blob();
+    if (!blob.size) return;
+    const rec = { id, topicKey: k, name: meta.name || "file", type: blob.type || meta.type || "application/octet-stream", size: blob.size, blob, addedAt: Date.now() };
+    await idbRun(store => store.put(rec));
+    fileCache[id] = { name: rec.name, type: rec.type, size: rec.size, blob: rec.blob, url: URL.createObjectURL(rec.blob) };
+    if (!state.attachments[k]) state.attachments[k] = [];
+    if (!state.attachments[k].includes(id)) state.attachments[k].push(id);
+    save();
+    renderTopicExtras(k);
+  } catch (e) {}
+}
+
+async function remoteInitAttachments() {
+  if (!filesOK) return;
+  const want = [];
+  Object.keys(state.attach).forEach(k => {
+    (state.attach[k] || []).forEach(m => {
+      if (m && m.id && !fileCache[m.id]) want.push({ id: m.id, k });
+    });
+  });
+  if (!want.length) return;
+  toast("loading " + want.length + " photo" + (want.length > 1 ? "s" : "") + "…");
+  for (const w of want) {
+    await downloadAttachment(w.id, w.k);
+  }
 }
 
 function totalTopics() {
@@ -1071,7 +1210,7 @@ function renderTopicExtras(k) {
     x.textContent = "×";
     x.title = "remove file";
     x.addEventListener("click", e => { e.stopPropagation(); deleteFile(id, k); });
-    chip.appendChild(x);
+    if (typeof readOnly === "undefined" || !readOnly) chip.appendChild(x);
 
     chip.addEventListener("click", () => window.open(meta.url, "_blank"));
     area.appendChild(chip);
@@ -1237,7 +1376,7 @@ document.getElementById("exportBtn").addEventListener("click", async () => {
       }
       if (list.length) attachmentsOut[k] = list;
     }
-    const payload = { done: state.done, notes: state.notes, attachments: attachmentsOut };
+    const payload = { done: state.done, notes: state.notes, attach: state.attach, attachments: attachmentsOut };
     const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
@@ -1448,7 +1587,7 @@ lockForm.addEventListener("submit", e => {
     failCount = 0;
     applyReadOnly();
     hideLock();
-    roFetchRemote();
+    roFetchRemote().then(() => remoteInitAttachments());
   } else {
     failCount++;
     lockErr.textContent = "access denied" + (failCount >= 3 ? " — " + failCount + " failed attempts" : "");
@@ -1535,7 +1674,7 @@ noteModalText.addEventListener("input", () => {
 });
 
 noteModalText.addEventListener("paste", e => {
-  if (!noteModalKey) return;
+  if (!noteModalKey || readOnly) return;
   if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length) {
     e.preventDefault();
     addFiles(e.clipboardData.files, noteModalKey);
@@ -1624,7 +1763,7 @@ async function remoteGet() {
 async function remotePush(sha) {
   const body = {
     message: "chore: progress — " + doneCount() + "/" + totalTopics() + " topics",
-    content: b64encode(JSON.stringify({ done: state.done, notes: state.notes }, null, 2)),
+    content: b64encode(JSON.stringify({ done: state.done, notes: state.notes, attach: state.attach }, null, 2)),
     branch: syncCfg.branch
   };
   if (sha) body.sha = sha;
@@ -1647,6 +1786,15 @@ function mergeRemote(content) {
     if (data && data.notes) {
       for (const k in data.notes) {
         if (data.notes[k] && !state.notes[k]) { state.notes[k] = data.notes[k]; changed = true; }
+      }
+    }
+    if (data && data.attach) {
+      for (const k in data.attach) {
+        const incoming = data.attach[k] || [];
+        const cur = attachMetaList(k);
+        for (const m of incoming) {
+          if (m && m.id && !cur.find(x => x.id === m.id)) { cur.push(m); changed = true; }
+        }
       }
     }
     return changed;
@@ -1797,6 +1945,7 @@ async function roFetchRemote() {
     if (!data || typeof data !== "object") return;
     state.done = data.done || {};
     state.notes = data.notes || {};
+    state.attach = data.attach || {};
     pruneState();
     save();
     render();
@@ -1824,9 +1973,9 @@ initFiles().then(render).catch(render);
 updateLastSaved();
 updateSyncBtn();
 if (!readOnly) {
-  syncInit();
+  syncInit().then(() => { backfillAttachments().then(() => remoteInitAttachments()); });
 } else {
-  roFetchRemote();
+  roFetchRemote().then(() => remoteInitAttachments());
 }
 </script>
 </body>
