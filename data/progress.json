@@ -252,6 +252,16 @@
         "path": "attachments/core-11/muv4n06s-3az5uh.png",
         "sha": "8623bc5519502216192e240a75db9aede6fd0215"
       }
+    ],
+    "core/15": [
+      {
+        "id": "mv6bvcpk-qwrnck",
+        "name": "616452C4-06E2-4168-9449-7989871F95C0.PNG",
+        "type": "image/png",
+        "size": 2027815,
+        "path": "attachments/core-15/mv6bvcpk-qwrnck.png",
+        "sha": "e829ce2a3ec2e2ee7a264b3d8c6dd3a6b432d4ea"
+      }
     ]
   }
 }
