@@ -63,6 +63,14 @@
         "size": 21475,
         "path": "attachments/script-0/mugtpeky-l1u98w.png",
         "sha": "93807954fc150192682319e1220b4ce4fe366683"
+      },
+      {
+        "id": "mugsaeo7-e8o9ib",
+        "name": "image.png",
+        "type": "image/png",
+        "size": 64140,
+        "path": "attachments/script-0/mugsaeo7-e8o9ib.png",
+        "sha": "71eb5ca69f6fda7ca6ea723380805d3644e745fa"
       }
     ],
     "os/0": [
@@ -271,6 +279,42 @@
         "size": 1658838,
         "path": "attachments/be-basics-0/mvoyw39u-ky86ib.png",
         "sha": "eb38a2c3394254d5189845442b41d745a814ed01"
+      }
+    ],
+    "be-basics/1": [
+      {
+        "id": "mvyuuw2a-37w7r1",
+        "name": "Screenshot From 2026-11-02 11-32-04.png",
+        "type": "image/png",
+        "size": 773997,
+        "path": "attachments/be-basics-1/mvyuuw2a-37w7r1.png",
+        "sha": "b71a4cbc3738e9e4820f84d471d806b512a5ee2d"
+      },
+      {
+        "id": "mw0bm4td-e4btm8",
+        "name": "CORS, SOP, and OPTIONS Explained.png",
+        "type": "image/png",
+        "size": 1960816,
+        "path": "attachments/be-basics-1/mw0bm4td-e4btm8.png",
+        "sha": "6b2d86299c0391fe9e30aaa9e45ad5530f4af145"
+      },
+      {
+        "id": "mwemj1fo-bu4y66",
+        "name": "AAEC8E14-EE7E-4490-886E-40B133573198.PNG",
+        "type": "image/png",
+        "size": 1769707,
+        "path": "attachments/be-basics-1/mwemj1fo-bu4y66.png",
+        "sha": "5f2aea3a91e509249af5a8fdeffed96c5d66ce51"
+      }
+    ],
+    "core/14": [
+      {
+        "id": "mxokx7ix-mhsqfd",
+        "name": "domain_dns_a_cname_ns_guide.md",
+        "type": "text/markdown",
+        "size": 22492,
+        "path": "attachments/core-14/mxokx7ix-mhsqfd",
+        "sha": "b8b511e9be94125d0935be79481d60c5b038d53a"
       }
     ]
   }
