@@ -1,0 +1,841 @@
+# Domain, DNS, A Records, CNAME and Nameservers (NS)
+
+## 1. What is GoDaddy?
+
+**GoDaddy** is a company that provides domain-related services. One of
+its main services is domain registration.
+
+For example, you can register a domain such as:
+
+`mycompany.com`
+
+GoDaddy can also provide DNS management, web hosting, email and other
+services.
+
+### Important: Buying a domain is not the same as hosting a website
+
+You can buy your domain from GoDaddy but host your website somewhere
+else.
+
+For example:
+
+-   **Domain registrar:** GoDaddy
+-   **Frontend hosting:** Vercel
+-   **Backend hosting:** AWS
+-   **DNS provider:** GoDaddy or Cloudflare
+
+These roles can be handled by different companies.
+
+------------------------------------------------------------------------
+
+## 2. What is DNS?
+
+**DNS stands for Domain Name System.**
+
+Computers communicate with each other using IP addresses. However,
+remembering an IP address for every website would be difficult.
+
+For example, instead of asking users to remember an IP address such as
+`15.20.30.40`, we let them enter a domain name such as:
+
+`mycompany.com`
+
+DNS helps translate a domain name into the information needed to reach
+the relevant server.
+
+Think of DNS as the internet's phonebook:
+
+  Domain name       Example IP address
+  ----------------- --------------------
+  `mycompany.com`   `15.20.30.40`
+
+The IP address above is only an example.
+
+### How does DNS work at a high level?
+
+When a user enters `mycompany.com` in a browser:
+
+1.  The browser/computer needs to find the IP address for the domain.
+2.  It asks a DNS resolver to find the answer.
+3.  The resolver looks for the DNS information, using cached information
+    if available.
+4.  The resolver returns the answer to the computer.
+5.  The browser uses the resulting IP address to connect to the server.
+
+Simple flow:
+
+``` text
+User enters mycompany.com
+          |
+          v
+     DNS Resolver
+          |
+          v
+   Finds DNS information
+          |
+          v
+      IP Address
+          |
+          v
+   Browser connects
+     to the server
+          |
+          v
+      Website opens
+```
+
+**Remember:** DNS resolution finds the destination information. It does
+not itself host or deliver the website.
+
+------------------------------------------------------------------------
+
+## 3. What are DNS Records?
+
+DNS records are entries in a DNS zone that tell DNS resolvers how a
+domain or subdomain should be handled.
+
+For example, DNS records can specify:
+
+-   Which IP address a website hostname should resolve to.
+-   Which other hostname an alias should resolve through.
+-   Which mail servers receive email for a domain.
+-   Which text values are used for domain verification or email
+    authentication.
+-   Which nameservers are authoritative for a domain.
+
+A DNS provider gives you a place to create and manage these records.
+
+For example, in GoDaddy's DNS management page, you may see records such
+as:
+
+  ------------------------------------------------------------------------------
+  Type              Name              Value                    Purpose
+  ----------------- ----------------- ------------------------ -----------------
+  A                 `@`               `15.20.30.40`            Points the root
+                                                               domain to an IPv4
+                                                               address
+
+  CNAME             `www`             `mycompany.vercel.app`   Makes `www` an
+                                                               alias of another
+                                                               hostname
+
+  NS                `@`               Nameserver hostname      Identifies
+                                                               authoritative
+                                                               nameservers
+  ------------------------------------------------------------------------------
+
+The values are illustrative.
+
+### What does `@` mean?
+
+In a DNS record, `@` normally represents the root or apex of the domain.
+
+For the domain `mycompany.com`:
+
+-   `@` means `mycompany.com`
+-   `www` means `www.mycompany.com`
+-   `api` means `api.mycompany.com`
+
+The exact way a DNS management screen displays names can vary by
+provider.
+
+------------------------------------------------------------------------
+
+## 4. A Record (Address Record)
+
+An **A record** maps a hostname to an IPv4 address.
+
+Suppose your server has this public IPv4 address:
+
+`15.20.30.40`
+
+You want `mycompany.com` to point to that server. You can create this
+DNS record:
+
+  Field   Value
+  ------- ---------------------
+  Type    A
+  Name    `@`
+  Value   `15.20.30.40`
+  TTL     For example, 1 hour
+
+This means:
+
+`mycompany.com` → `15.20.30.40`
+
+You can also create A records for subdomains:
+
+  Type   Name    Value
+  ------ ------- ---------------
+  A      `@`     `15.20.30.40`
+  A      `app`   `15.20.30.40`
+  A      `api`   `15.20.30.50`
+
+This would mean:
+
+-   `mycompany.com` → `15.20.30.40`
+-   `app.mycompany.com` → `15.20.30.40`
+-   `api.mycompany.com` → `15.20.30.50`
+
+All IP addresses in this example are illustrative.
+
+### What is TTL?
+
+**TTL stands for Time To Live.**
+
+It tells DNS resolvers how long they may keep a DNS answer in their
+cache before they should refresh it.
+
+For example:
+
+`TTL = 3600 seconds = 1 hour`
+
+If a resolver caches an A record with a one-hour TTL, it can reuse that
+answer during the cache period rather than asking the authoritative
+nameserver every time.
+
+### Remember
+
+-   A record → hostname to IPv4 address.
+-   AAAA record → hostname to IPv6 address.
+
+------------------------------------------------------------------------
+
+## 5. CNAME Record (Canonical Name)
+
+A **CNAME record makes one hostname an alias of another hostname.**
+
+The key difference is:
+
+-   An A record points to an IPv4 address.
+-   A CNAME record points to another hostname.
+
+### 5.1 Why do we need a CNAME record?
+
+Suppose you have registered:
+
+`mycompany.com`
+
+You deploy your frontend application on Vercel. Vercel gives you a
+hostname, for example:
+
+`mycompany.vercel.app`
+
+You want users to open your application using:
+
+`www.mycompany.com`
+
+Instead of entering an IP address for `www`, you can create a CNAME
+record that points it to the hostname supplied by Vercel.
+
+Example DNS configuration:
+
+  Field            Value
+  ---------------- ------------------------
+  Type             CNAME
+  Name             `www`
+  Value / Target   `mycompany.vercel.app`
+  TTL              For example, 1 hour
+
+This means:
+
+`www.mycompany.com` → `mycompany.vercel.app`
+
+Use the exact CNAME target provided by your hosting provider. The
+example above is illustrative.
+
+### 5.2 How does CNAME resolution work?
+
+Suppose someone enters:
+
+`www.mycompany.com`
+
+The process is:
+
+1.  The computer asks its DNS resolver to resolve `www.mycompany.com`.
+2.  The resolver obtains the CNAME record from the authoritative DNS
+    provider.
+3.  The CNAME says that `www.mycompany.com` is an alias of
+    `mycompany.vercel.app`.
+4.  The resolver then looks up `mycompany.vercel.app` to find its
+    address records.
+5.  It obtains the required IP address and returns the DNS answer.
+6.  The browser connects to the resulting IP address while still
+    requesting the original hostname, `www.mycompany.com`.
+
+Flow:
+
+``` text
+User requests www.mycompany.com
+               |
+               v
+          DNS lookup
+               |
+               v
+          CNAME record
+               |
+               v
+       mycompany.vercel.app
+               |
+               v
+       Resolve its A / AAAA
+             records
+               |
+               v
+          IP address
+               |
+               v
+       Browser connects
+        to the service
+```
+
+**Important:** A CNAME is a DNS alias, not a browser redirect. The
+browser's address bar does not automatically change to the CNAME target.
+
+### 5.3 A Record vs CNAME
+
+Suppose your server has the IPv4 address `15.20.30.40`.
+
+**Using an A record:**
+
+  Type   Name    Value
+  ------ ------- ---------------
+  A      `app`   `15.20.30.40`
+
+The result is:
+
+``` text
+app.mycompany.com
+          |
+          v
+       A record
+          |
+          v
+      15.20.30.40
+```
+
+**Using a CNAME record:**
+
+Suppose your provider gives you `server.provider.com`.
+
+  Type    Name    Value
+  ------- ------- -----------------------
+  CNAME   `app`   `server.provider.com`
+
+The result is:
+
+``` text
+app.mycompany.com
+          |
+          v
+      CNAME record
+          |
+          v
+  server.provider.com
+          |
+          v
+   Its A / AAAA record
+          |
+          v
+      IP address
+```
+
+  -----------------------------------------------------------------------
+  A Record                            CNAME Record
+  ----------------------------------- -----------------------------------
+  Points to an IPv4 address           Points to another hostname
+
+  Example: `15.20.30.40`              Example: `server.provider.com`
+
+  Useful when you have an IP address  Useful when your provider gives you
+                                      a hostname
+  -----------------------------------------------------------------------
+
+### 5.4 Can multiple subdomains use the same CNAME target?
+
+Yes. For example, you could configure:
+
+  Type    Name          Value
+  ------- ------------- ------------------------
+  CNAME   `www`         `mycompany.vercel.app`
+  CNAME   `app`         `mycompany.vercel.app`
+  CNAME   `dashboard`   `mycompany.vercel.app`
+
+All three hostnames resolve through the same target hostname.
+
+However, the hosting provider must also be configured to recognize the
+hostnames and serve the correct application.
+
+### 5.5 Important CNAME rule
+
+A standard CNAME generally cannot coexist with other DNS record types at
+the same hostname.
+
+A standard CNAME also cannot normally be used at the zone apex (`@`,
+such as `mycompany.com`) because the zone apex must contain other
+required DNS records.
+
+Some DNS providers offer special features such as ALIAS, ANAME or CNAME
+flattening to support similar behaviour at the apex.
+
+### Remember
+
+**A record = hostname points to an IP address.**
+
+**CNAME = hostname points to another hostname.**
+
+------------------------------------------------------------------------
+
+## 6. NS Record (Nameserver)
+
+This is an important concept because it explains how the DNS system
+discovers which DNS servers are responsible for a domain.
+
+### 6.1 First understand the problem
+
+Suppose you purchased:
+
+`mycompany.com`
+
+You registered the domain through GoDaddy and created these DNS records
+there:
+
+  Type    Name    Value
+  ------- ------- ------------------------
+  A       `@`     `15.20.30.40`
+  CNAME   `www`   `mycompany.vercel.app`
+
+Now someone enters `mycompany.com` in a browser.
+
+A question arises:
+
+**How does the DNS system know which DNS server has the records for
+`mycompany.com`?**
+
+The internet cannot simply assume that every domain uses GoDaddy.
+
+It needs a way to discover which DNS servers are responsible for each
+domain.
+
+This is where nameserver delegation comes in.
+
+### 6.2 What is a nameserver?
+
+A nameserver is a DNS server that answers DNS queries.
+
+An **authoritative nameserver** is a DNS server that provides
+authoritative DNS information for a particular DNS zone.
+
+For example, GoDaddy may assign nameservers similar to:
+
+``` text
+nsXX.domaincontrol.com
+nsYY.domaincontrol.com
+```
+
+These are example-style hostnames. The actual nameservers are the ones
+assigned to your domain.
+
+The domain's NS delegation tells DNS resolvers which nameservers are
+authoritative for the domain.
+
+Think of the three concepts this way:
+
+  -----------------------------------------------------------------------
+  Term                                Meaning
+  ----------------------------------- -----------------------------------
+  Domain                              The name, such as `mycompany.com`
+
+  Nameserver                          The DNS server responsible for
+                                      answering queries for the domain
+
+  DNS records                         The actual DNS information, such as
+                                      A and CNAME records
+  -----------------------------------------------------------------------
+
+### 6.3 The DNS hierarchy: how does the resolver find the nameserver?
+
+Let's use this example:
+
+-   Domain: `mycompany.com`
+-   Registrar: GoDaddy
+-   DNS provider: GoDaddy
+-   A record: `mycompany.com` → `15.20.30.40`
+-   Nameservers: `nsXX.domaincontrol.com` and `nsYY.domaincontrol.com`
+
+A user enters:
+
+`mycompany.com`
+
+The computer generally sends the DNS question to a recursive DNS
+resolver. The resolver performs the lookup on the computer's behalf.
+
+#### Step 1: The user requests the domain
+
+The user enters:
+
+`mycompany.com`
+
+The computer needs an IP address to connect to the website.
+
+It checks available DNS caches. If it does not have a usable answer, it
+asks its configured DNS resolver.
+
+Examples of public DNS resolvers include:
+
+-   Google Public DNS: `8.8.8.8`
+-   Cloudflare DNS: `1.1.1.1`
+
+Your internet provider may also supply a DNS resolver.
+
+**The browser/computer normally asks a resolver; it does not normally
+contact GoDaddy's authoritative nameserver directly.**
+
+#### Step 2: The recursive resolver contacts a Root DNS Server
+
+The resolver needs to discover where information about `mycompany.com`
+can be found.
+
+It starts at the DNS root.
+
+The root DNS system knows where to find the nameservers for top-level
+domains such as:
+
+-   `.com`
+-   `.org`
+-   `.net`
+-   `.in`
+
+The root server does not normally know your website's IP address.
+
+Because your domain ends in `.com`, the root server refers the resolver
+to the `.com` TLD nameservers.
+
+In simple words:
+
+"To find a `.com` domain, ask the `.com` nameservers."
+
+#### Step 3: The resolver contacts a .com TLD nameserver
+
+TLD stands for **Top-Level Domain**.
+
+Examples include `.com`, `.org`, `.net` and `.in`.
+
+The resolver now asks the `.com` DNS infrastructure:
+
+"Which nameservers are responsible for `mycompany.com`?"
+
+The `.com` registry's DNS infrastructure contains delegation information
+for registered `.com` domains.
+
+It responds with the nameserver information, for example:
+
+``` text
+mycompany.com
+
+NS  nsXX.domaincontrol.com
+NS  nsYY.domaincontrol.com
+```
+
+This is the important part: the `.com` nameserver provides the
+delegation to the authoritative nameservers. It does not provide the
+website's A record.
+
+#### Step 4: The resolver contacts the authoritative nameserver
+
+The resolver now knows which nameservers are responsible for
+`mycompany.com`.
+
+It contacts one of them and asks:
+
+"What is the A record for `mycompany.com`?"
+
+The authoritative nameserver checks the DNS zone and finds:
+
+``` text
+mycompany.com
+
+A
+
+15.20.30.40
+```
+
+It returns the answer to the resolver.
+
+#### Step 5: The resolver returns the answer
+
+The resolver returns the IP address to the computer:
+
+`mycompany.com` → `15.20.30.40`
+
+The resolver may also cache the answer according to its TTL.
+
+#### Step 6: The browser connects to the website
+
+The browser uses the IP address to connect to the server.
+
+For an HTTPS website, the browser also establishes a secure TLS
+connection and sends an HTTP request.
+
+The server responds, and the website opens.
+
+### 6.4 Complete DNS resolution flow
+
+``` text
+              USER
+                |
+                v
+          mycompany.com
+                |
+                v
+        RECURSIVE DNS RESOLVER
+                |
+                v
+           ROOT DNS SERVER
+                |
+                | Referral to .com
+                v
+          .COM TLD SERVER
+                |
+                | Provides NS delegation
+                v
+       AUTHORITATIVE NAMESERVER
+          (e.g. GoDaddy DNS)
+                |
+                | Returns A record
+                v
+           15.20.30.40
+                |
+                v
+        BROWSER CONNECTS
+                |
+                v
+          WEBSITE OPENS
+```
+
+**Important:** This is the conceptual lookup flow when the resolver does
+not already have the answer cached. In real use, caching can allow the
+resolver to skip some or all of these queries.
+
+### 6.5 What happens if you change nameservers from GoDaddy to Cloudflare?
+
+Now let's understand the most practical use of NS records.
+
+Initially:
+
+-   You purchased `mycompany.com` from GoDaddy.
+-   GoDaddy manages your DNS records.
+-   Your domain uses GoDaddy nameservers.
+
+The setup looks like this:
+
+``` text
+          mycompany.com
+                 |
+                 v
+          GoDaddy Registrar
+                 |
+                 v
+          GoDaddy Nameservers
+                 |
+          +------+------+
+          |      |      |
+          v      v      v
+          A    CNAME    MX
+```
+
+Now you want Cloudflare to manage your DNS records.
+
+You add your domain to Cloudflare. Cloudflare provides nameservers, for
+example:
+
+``` text
+alice.ns.cloudflare.com
+bob.ns.cloudflare.com
+```
+
+These are illustrative nameserver hostnames.
+
+You go to GoDaddy's domain settings and replace the GoDaddy nameservers
+with the Cloudflare nameservers.
+
+The domain's delegation is then updated to point to Cloudflare.
+
+After the change has propagated:
+
+``` text
+          mycompany.com
+                 |
+                 v
+          GoDaddy Registrar
+                 |
+                 v
+        Cloudflare Nameservers
+                 |
+          +------+------+
+          |      |      |
+          v      v      v
+          A    CNAME    MX
+```
+
+Now Cloudflare's authoritative nameservers answer DNS queries for your
+domain.
+
+You manage your A, CNAME, MX and other DNS records in Cloudflare.
+
+**GoDaddy still remains your domain registrar. You have changed the DNS
+provider, not transferred the domain registration.**
+
+Before switching nameservers, make sure all required DNS records have
+been added to the new DNS provider. Otherwise, your website, email or
+other services may stop working.
+
+### 6.6 Changing a DNS record vs changing nameservers
+
+These are two different operations.
+
+**Scenario A: Changing an individual DNS record**
+
+Suppose your domain uses GoDaddy nameservers:
+
+``` text
+Domain
+  |
+  v
+GoDaddy Nameservers
+  |
+  v
+GoDaddy DNS Records
+  |
+  v
+A record: 15.20.30.40
+```
+
+You change the A record to:
+
+`15.20.30.50`
+
+The nameservers remain the same. You have only changed the IP address
+associated with the record.
+
+**Scenario B: Changing nameservers**
+
+Initially:
+
+``` text
+Domain
+  |
+  v
+GoDaddy Nameservers
+  |
+  v
+GoDaddy DNS Records
+```
+
+You change the nameservers to Cloudflare:
+
+``` text
+Domain
+  |
+  v
+Cloudflare Nameservers
+  |
+  v
+Cloudflare DNS Records
+```
+
+Now a different DNS provider is responsible for answering DNS queries
+for your domain.
+
+  -----------------------------------------------------------------------
+  Changing DNS records                Changing nameservers
+  ----------------------------------- -----------------------------------
+  Changes an individual DNS entry     Changes which nameservers are
+                                      authoritative
+
+  Example: change an A record's IP    Example: GoDaddy to Cloudflare
+
+  DNS provider stays the same         DNS provider changes
+
+  Other records can remain unchanged  Required records must be available
+                                      at the new provider
+  -----------------------------------------------------------------------
+
+### 6.7 Registrar, DNS provider and hosting provider
+
+These three roles are separate, even though one company can provide more
+than one of them.
+
+  -----------------------------------------------------------------------
+  Role                    What it does            Example
+  ----------------------- ----------------------- -----------------------
+  Domain registrar        Registers your domain   GoDaddy
+
+  DNS provider            Hosts and manages       GoDaddy or Cloudflare
+                          authoritative DNS       
+                          records                 
+
+  Hosting provider        Runs your website or    Vercel or AWS
+                          application             
+  -----------------------------------------------------------------------
+
+Example architecture:
+
+``` text
+             YOUR DOMAIN
+           mycompany.com
+                  |
+          +-------+-------+
+          |               |
+          v               v
+       GODADDY         CLOUDFLARE
+      Registrar       DNS Provider
+                          |
+                          v
+                    DNS Resolution
+                          |
+                    +-----+-----+
+                    |           |
+                    v           v
+                  VERCEL       AWS
+                 Frontend    Backend
+```
+
+### Remember
+
+-   **NS record:** Identifies the authoritative nameservers for a domain
+    or DNS zone.
+-   **Authoritative nameserver:** Answers DNS queries using the records
+    in its zone.
+-   **Registrar:** The company through which the domain is registered.
+-   **DNS provider:** The service operating the authoritative DNS for
+    the domain.
+-   **Changing nameservers:** Changes the DNS servers to which the
+    domain is delegated. It does not transfer domain registration.
+
+------------------------------------------------------------------------
+
+## 7. Quick Revision: A Record vs CNAME vs NS
+
+  --------------------------------------------------------------------------
+  Record                  Main purpose            Example
+  ----------------------- ----------------------- --------------------------
+  A                       Maps a hostname to an   `mycompany.com` →
+                          IPv4 address            `15.20.30.40`
+
+  CNAME                   Makes a hostname an     `www.mycompany.com` →
+                          alias of another        `mycompany.vercel.app`
+                          hostname                
+
+  NS                      Identifies the          `mycompany.com` →
+                          authoritative           `nsXX.domaincontrol.com`
+                          nameservers for a DNS   
+                          zone                    
+  --------------------------------------------------------------------------
+
+A simple way to remember all three:
+
+-   **A:** Where is the server? (IPv4 address)
+-   **CNAME:** Which other hostname should this name resolve through?
+-   **NS:** Which DNS servers are responsible for answering questions
+    about this domain?
