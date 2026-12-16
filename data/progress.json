@@ -47,6 +47,186 @@
         "size": 34234,
         "path": "attachments/script-0/mugrgpdz-2bk096.png",
         "sha": "77e6c0cf752b0e5c8bec7d2906374e1387f2ce0c"
+      },
+      {
+        "id": "mugtowqt-g62b1u",
+        "name": "image.png",
+        "type": "image/png",
+        "size": 43599,
+        "path": "attachments/script-0/mugtowqt-g62b1u.png",
+        "sha": "9c44ef2715cb078b8686276c015761626a78f81b"
+      },
+      {
+        "id": "mugtpeky-l1u98w",
+        "name": "image.png",
+        "type": "image/png",
+        "size": 21475,
+        "path": "attachments/script-0/mugtpeky-l1u98w.png",
+        "sha": "93807954fc150192682319e1220b4ce4fe366683"
+      }
+    ],
+    "os/0": [
+      {
+        "id": "mukxbwyo-63345p",
+        "name": "image.png",
+        "type": "image/png",
+        "size": 15706,
+        "path": "attachments/os-0/mukxbwyo-63345p.png",
+        "sha": "655b650c255e0865728e456b0a752c1ce59806a1"
+      }
+    ],
+    "os/2": [
+      {
+        "id": "mul2gskf-a527nj",
+        "name": "image.png",
+        "type": "image/png",
+        "size": 2465854,
+        "path": "attachments/os-2/mul2gskf-a527nj.png",
+        "sha": "8bded4a26441ba9ffdb58c9ba2da6bf2618e1eab"
+      }
+    ],
+    "os/1": [
+      {
+        "id": "mumbt9x2-mc9p6v",
+        "name": "linux.png",
+        "type": "image/png",
+        "size": 1903120,
+        "path": "attachments/os-1/mumbt9x2-mc9p6v.png",
+        "sha": "2ca4c6c3eef7fe13dcf406d5d0f9c09932b9434f"
+      }
+    ],
+    "core/1": [
+      {
+        "id": "mupfefnx-r4dpno",
+        "name": "Complete GitLab Self-Hosting Guide Infographic.png",
+        "type": "image/png",
+        "size": 1785294,
+        "path": "attachments/core-1/mupfefnx-r4dpno.png",
+        "sha": "063513b11412adb441bd4d814c9198a0ff456f7c"
+      }
+    ],
+    "core/2": [
+      {
+        "id": "murze49x-8tvb9r",
+        "name": "DevOps CI_CD Complete Guide Infographic.png",
+        "type": "image/png",
+        "size": 1946701,
+        "path": "attachments/core-2/murze49x-8tvb9r.png",
+        "sha": "9eca585969469e48c1f91ba9527e47d4882c6cb9"
+      }
+    ],
+    "core/3": [
+      {
+        "id": "mus2ewgg-brfmeb",
+        "name": "Docker Port Mapping Explained Infographic.png",
+        "type": "image/png",
+        "size": 1784425,
+        "path": "attachments/core-3/mus2ewgg-brfmeb.png",
+        "sha": "4eac837614975ad72c9d8a79e5480d62ded13040"
+      },
+      {
+        "id": "mus2logc-8fitos",
+        "name": "Docker Complete Overview Infographic.png",
+        "type": "image/png",
+        "size": 1779122,
+        "path": "attachments/core-3/mus2logc-8fitos.png",
+        "sha": "939f05f79ba0c9bd423b314d9c02c1c31b427f72"
+      }
+    ],
+    "core/4": [
+      {
+        "id": "mus6eifx-zwbpfv",
+        "name": "Pasted image.png",
+        "type": "image/png",
+        "size": 1843125,
+        "path": "attachments/core-4/mus6eifx-zwbpfv.png",
+        "sha": "116aedbed640f01b27e2efcf5a84b5948bc9b27a"
+      },
+      {
+        "id": "muutz1aq-9s4ver",
+        "name": "HAProxy Infographic_ Traffic Management Explained.png",
+        "type": "image/png",
+        "size": 1752250,
+        "path": "attachments/core-4/muutz1aq-9s4ver.png",
+        "sha": "8d845864e7d2312e5590bdc166a59f6db0f6bc59"
+      }
+    ],
+    "core/5": [
+      {
+        "id": "mus9o9ni-t0ocs8",
+        "name": "2af2af5e-e4b6-4818-8cf2-b43dde19795f.png",
+        "type": "image/png",
+        "size": 1854849,
+        "path": "attachments/core-5/mus9o9ni-t0ocs8.png",
+        "sha": "64e7cfc91cead8c22c07fe27532901648c533605"
+      }
+    ],
+    "core/6": [
+      {
+        "id": "musa6puu-vehzhj",
+        "name": "Load Balancer Traffic Management Infographic.png",
+        "type": "image/png",
+        "size": 1519242,
+        "path": "attachments/core-6/musa6puu-vehzhj.png",
+        "sha": "5bf4df8575716cd113699b1665e9ef267e866081"
+      }
+    ],
+    "os/3": [
+      {
+        "id": "muuu9cq9-s02kv0",
+        "name": "Screenshot From 2026-10-05 11-27-56.png",
+        "type": "image/png",
+        "size": 64980,
+        "path": "attachments/os-3/muuu9cq9-s02kv0.png",
+        "sha": "891a49d95b67b1d17ff2997bbdf643e7e0e90b2c"
+      }
+    ],
+    "core/8": [
+      {
+        "id": "muuuxe8j-5e20i8",
+        "name": "Nginx Reverse Proxy Local Setup Infographic.png",
+        "type": "image/png",
+        "size": 1646902,
+        "path": "attachments/core-8/muuuxe8j-5e20i8.png",
+        "sha": "eb695212fba90d63b0e8727ccfba04565faddd57"
+      }
+    ],
+    "core/9": [
+      {
+        "id": "muuvs0fh-ihkr55",
+        "name": "Apache License 2.0 Infographic Guide.png",
+        "type": "image/png",
+        "size": 1856946,
+        "path": "attachments/core-9/muuvs0fh-ihkr55.png",
+        "sha": "09632f0e5ca0601b6f5ad41d2d80988e16353e61"
+      }
+    ],
+    "core/10": [
+      {
+        "id": "muuxyaa9-7tglhu",
+        "name": "FTP, SFTP, SSH & SCP Infographic.png",
+        "type": "image/png",
+        "size": 1825576,
+        "path": "attachments/core-10/muuxyaa9-7tglhu.png",
+        "sha": "b0664e7302a35464486658ae6e41fb5f60326d36"
+      }
+    ],
+    "core/11": [
+      {
+        "id": "muuz4qv0-yb6fmj",
+        "name": "1.png",
+        "type": "image/png",
+        "size": 1685146,
+        "path": "attachments/core-11/muuz4qv0-yb6fmj.png",
+        "sha": "d6af20aa92269df7d8395cca3167d6978d06a55e"
+      },
+      {
+        "id": "muuz4zag-75cpav",
+        "name": "2.png",
+        "type": "image/png",
+        "size": 1590607,
+        "path": "attachments/core-11/muuz4zag-75cpav.png",
+        "sha": "ff3522bb2d0f1cdb9044ba31377ec504c913c7ce"
       }
     ]
   }
