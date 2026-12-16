@@ -269,6 +269,14 @@
         "size": 2027815,
         "path": "attachments/core-15/mv6bvcpk-qwrnck.png",
         "sha": "e829ce2a3ec2e2ee7a264b3d8c6dd3a6b432d4ea"
+      },
+      {
+        "id": "mv6bvejt-nquhs6",
+        "name": "88D82B39-7D8C-420A-A7B1-9E28FE1DAE24.PNG",
+        "type": "image/png",
+        "size": 2026625,
+        "path": "attachments/core-15/mv6bvejt-nquhs6.png",
+        "sha": "730fc98fe3f17ad95c685226fbc58837da11d884"
       }
     ],
     "be-basics/0": [
@@ -279,6 +287,14 @@
         "size": 1658838,
         "path": "attachments/be-basics-0/mvoyw39u-ky86ib.png",
         "sha": "eb38a2c3394254d5189845442b41d745a814ed01"
+      },
+      {
+        "id": "mvoyw607-4iitxs",
+        "name": "backend_complete_visual_guide.png",
+        "type": "image/png",
+        "size": 1268481,
+        "path": "attachments/be-basics-0/mvoyw607-4iitxs.png",
+        "sha": "21aeb20a35794b8da1f6a6b6ce889752b6ca623b"
       }
     ],
     "be-basics/1": [
