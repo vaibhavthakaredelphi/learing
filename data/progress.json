@@ -262,6 +262,16 @@
         "path": "attachments/core-15/mv6bvcpk-qwrnck.png",
         "sha": "e829ce2a3ec2e2ee7a264b3d8c6dd3a6b432d4ea"
       }
+    ],
+    "be-basics/0": [
+      {
+        "id": "mvoyw39u-ky86ib",
+        "name": "How a Backend Works Infographic.png",
+        "type": "image/png",
+        "size": 1658838,
+        "path": "attachments/be-basics-0/mvoyw39u-ky86ib.png",
+        "sha": "eb38a2c3394254d5189845442b41d745a814ed01"
+      }
     ]
   }
 }
