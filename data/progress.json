@@ -332,6 +332,16 @@
         "path": "attachments/core-14/mxokx7ix-mhsqfd",
         "sha": "b8b511e9be94125d0935be79481d60c5b038d53a"
       }
+    ],
+    "core/13": [
+      {
+        "id": "muxqwdyq-vutshx",
+        "name": "HTTP vs HTTPS_ Secure Web Communication.png",
+        "type": "image/png",
+        "size": 1624495,
+        "path": "attachments/core-13/muxqwdyq-vutshx.png",
+        "sha": "0970365b5a2f8ffd1b659e4b27e21df0ac00602b"
+      }
     ]
   }
 }
