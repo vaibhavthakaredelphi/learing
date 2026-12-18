@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>nginx on the Damensch VMs — hands-on reference</title>
+<style>
+:root{--bg:#f7f7f5;--surface:#fff;--ink:#1c1e21;--muted:#5f6b76;--line:#dfe3e6;
+ --accent:#0f6e64;--code-bg:#eef1f0;--pre-bg:#1e2427;--pre-ink:#dce3e6;--warn:#b3261e}
+@media (prefers-color-scheme: dark){:root{--bg:#121617;--surface:#1a2022;--ink:#e2e8ea;--muted:#94a3a8;
+ --line:#2a3236;--accent:#4fc2b2;--code-bg:#20282b;--pre-bg:#0d1113;--pre-ink:#d5dde0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:920px;margin:0 auto;padding:48px 28px 96px}
+h1{font-size:30px;line-height:1.25;margin:0 0 8px}
+h2{font-size:22px;margin:44px 0 12px;padding-top:18px;border-top:1px solid var(--line)}
+h3{font-size:17px;margin:28px 0 8px}
+p,li{max-width:74ch}
+a{color:var(--accent)}
+code{font-family:"SF Mono",ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+pre{background:var(--pre-bg);color:var(--pre-ink);border-radius:8px;padding:16px 18px;overflow-x:auto;line-height:1.5}
+pre code{background:none;padding:0;color:inherit;font-size:13px}
+.tbl{overflow-x:auto;margin:14px 0;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:14px;background:var(--surface)}
+th,td{text-align:left;padding:9px 13px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);background:var(--code-bg)}
+tr:last-child td{border-bottom:none}
+blockquote{border-left:3px solid var(--accent);margin:14px 0;padding:6px 16px;color:var(--muted)}
+hr{border:none;border-top:1px solid var(--line);margin:36px 0}
+.toc{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:18px 24px;margin:24px 0}
+.toc ol{margin:8px 0 0;padding-left:22px}
+.toc li{margin:3px 0}
+.meta{color:var(--muted);font-size:13px;margin-bottom:28px}
+@media print{body{background:#fff}.wrap{padding:0}.toc{display:none}pre{background:#f0f0f0;color:#111}}
+</style></head>
+<body><div class="wrap">
+<p class="meta">Damensch infra · generated 18 Dec 2026 from nginx-explained.md</p>
+<nav class="toc"><h2>Contents</h2><ol><li><a href="#1-what-nginx-is">1. What nginx is</a></li><li><a href="#2-the-config-folder">2. The config folder</a></li><li><a href="#3-the-main-file-nginx-conf">3. The main file: nginx.conf</a></li><li><a href="#4-idea-1-a-vhost-is-one-website">4. Idea 1 — a vhost is one website</a></li><li><a href="#5-idea-2-sites-available-vs-sites-enabled-exists-vs-switched-on-in-detail">5. Idea 2 — sites-available vs sites-enabled: &quot;exists&quot; vs &quot;switched on&quot; (in detail)</a></li><li><a href="#6-idea-3-reading-a-vhost-line-by-line">6. Idea 3 — reading a vhost, line by line</a></li><li><a href="#7-where-every-change-lives-the-map">7. Where every change lives (the map)</a></li><li><a href="#8-the-log-format-conf-d-00-logging-conf">8. The log format (conf.d/00-logging.conf)</a></li><li><a href="#9-logs-where-what-how-long">9. Logs: where, what, how long</a></li><li><a href="#10-certificates-in-one-place">10. Certificates in one place</a></li><li><a href="#11-daily-health-check-copy-paste-read-only">11. Daily health check (copy/paste, read-only)</a></li><li><a href="#12-commands-that-change-things-reference-only">12. ⚠️ Commands that change things (reference only)</a></li></ol></nav>
+<h1 id="nginx-on-the-damensch-vms-a-hands-on-reference">nginx on the Damensch VMs: a hands-on reference</h1>
+<p>Every command here is <strong>read-only</strong> (<code>cat</code>, <code>ls</code>, <code>grep</code>, <code>diff</code>, <code>curl</code>). Run them on vm1 (<code>ssh ubuntu@.72</code>) and you can't break anything. Commands that <em>change</em> something are marked ⚠️ and are at the very end.</p>
+<hr>
+<h2 id="1-what-nginx-is">1. What nginx is</h2>
+<p>nginx is a <strong>doorman</strong> in front of your applications. The internet talks to nginx; nginx decides which app gets the request, and writes down who came.</p>
+<pre><code>internet ──▶ nginx (doorman) ──▶ Airflow        (127.0.0.1:8080)
+                           ──▶ bc-orders       (127.0.0.1:3003)
+                           ──▶ bc-customer     (127.0.0.1:3007)
+                           ──▶ RStudio, Grafana … on other VMs</code></pre>
+<p>Your apps listen on <code>127.0.0.1:&lt;port&gt;</code> (inside the VM, not reachable from outside). nginx listens on <strong>80</strong> (http) and <strong>443</strong> (https) on the internet-facing side and forwards.</p>
+<pre><code class="language-bash"># see who listens on which port. 0.0.0.0 = reachable from outside; 127.0.0.1 = inside only
+sudo ss -tlnp | grep -E &#x27;nginx|:80 |:443 |:8080 |:3003 &#x27;</code></pre>
+<p>Expected: nginx on <code>0.0.0.0:80</code> and <code>0.0.0.0:443</code>; the apps on <code>127.0.0.1:8080</code> etc.</p>
+<hr>
+<h2 id="2-the-config-folder">2. The config folder</h2>
+<p>nginx has no single config file. It has a folder of them, <code>/etc/nginx/</code>.</p>
+<pre><code class="language-bash">ls /etc/nginx</code></pre>
+<div class="tbl"><table><thead><tr><th>Item</th><th>What it is</th><th>Care?</th></tr></thead><tbody>
+<tr><td><strong><code>nginx.conf</code></strong></td><td>The main file. Global settings + two <code>include</code> lines that pull in everything else</td><td>Read once</td></tr>
+<tr><td><strong><code>sites-available/</code></strong></td><td>All vhost files that <em>exist</em></td><td><strong>Main thing</strong></td></tr>
+<tr><td><strong><code>sites-enabled/</code></strong></td><td>Shortcuts to the vhosts that are <em>switched on</em></td><td><strong>Main thing</strong></td></tr>
+<tr><td><strong><code>conf.d/</code></strong></td><td>Small settings files, loaded before the sites</td><td>Our log format is here</td></tr>
+<tr><td><code>snippets/</code></td><td>Reusable bits a vhost can <code>include</code></td><td><code>wh_headers.conf</code></td></tr>
+<tr><td><code>mime.types</code></td><td><code>.html</code> → <code>text/html</code> etc.</td><td>No</td></tr>
+<tr><td><code>fastcgi<em></code>, <code>scgi</em></code>, <code>uwsgi*</code>, <code>proxy_params</code></td><td>Templates for PHP-style backends</td><td>No</td></tr>
+<tr><td><code>koi-utf</code>, <code>koi-win</code>, <code>win-utf</code></td><td>Charset tables</td><td>No</td></tr>
+<tr><td><code>modules-enabled/</code>, <code>modules-available/</code></td><td>Loadable nginx modules</td><td>No</td></tr>
+</tbody></table></div>
+<hr>
+<h2 id="3-the-main-file-nginx-conf">3. The main file: <code>nginx.conf</code></h2>
+<pre><code class="language-bash">cat /etc/nginx/nginx.conf</code></pre>
+<p>With the noise removed, here is what matters:</p>
+<pre><code class="language-nginx">user www-data;                        # nginx runs as this Linux user
+worker_processes auto;                # one worker per CPU core
+error_log /var/log/nginx/error.log;   # nginx&#x27;s own problems go here
+
+http {
+    include /etc/nginx/mime.types;
+
+    ssl_protocols TLSv1 TLSv1.1 TLSv1.2 TLSv1.3;   # allowed TLS versions (old ones included; see §10)
+
+    access_log /var/log/nginx/access.log;          # default log, DEFAULT format
+
+    include /etc/nginx/conf.d/*.conf;              # ← (1) pulls in conf.d/ files
+    include /etc/nginx/sites-enabled/*;            # ← (2) pulls in the switched-on vhosts
+}</code></pre>
+<p><strong>The two <code>include</code> lines are the whole trick.</strong> nginx reads top to bottom. When it hits <code>include</code>, it reads every matching file in that folder, then comes back. <strong>If two places set the same thing, the later one wins.</strong></p>
+<ul>
+<li>Line (1) loads <code>/etc/nginx/conf.d/00-logging.conf</code>, which redefines the log format. It comes <em>after</em> the stock <code>access_log</code> line, so it overrides it. That's how the log format was changed without editing <code>nginx.conf</code>.</li>
+<li>Line (2) loads the vhosts.</li>
+</ul>
+<pre><code class="language-bash"># the whole merged config, exactly as nginx sees it, in load order:
+sudo nginx -T | less
+#   inside `less`:  /access_log  Enter  to search,  n  for next,  q  to quit
+
+# just the include lines, with line numbers:
+grep -n include /etc/nginx/nginx.conf
+
+# check the config is valid without touching the running nginx:
+sudo nginx -t</code></pre>
+<p><code>nginx -t</code> is the single most important command. <strong>Run it before every reload.</strong> It says <code>syntax is ok</code> / <code>test is successful</code>, or tells you the file and line that's wrong.</p>
+<hr>
+<h2 id="4-idea-1-a-vhost-is-one-website">4. Idea 1 — a vhost is one website</h2>
+<p>A <strong>vhost</strong> (virtual host) is one <code>server { … }</code> block. It says: <em>"for hostname X on port Y, do Z."</em> One machine, many websites, because nginx picks the block whose <code>server_name</code> matches what the browser asked for.</p>
+<pre><code class="language-bash"># which vhosts exist on disk
+ls -la /etc/nginx/sites-available/
+
+# which are switched on
+ls -la /etc/nginx/sites-enabled/
+
+# every hostname nginx will answer for, and on which port
+sudo nginx -T 2&gt;/dev/null | grep -E &#x27;^\s*(server_name|listen)&#x27; | sed &#x27;s/^\s*//&#x27;
+
+# the same, but one vhost per block, easier to read
+sudo nginx -T 2&gt;/dev/null | awk &#x27;/^\s*server \{/{n++} /^\s*(listen|server_name)/{print n&quot;: &quot;$0}&#x27; | sed &#x27;s/^\([0-9]*\): */\1  /&#x27;</code></pre>
+<p>On vm1 today:</p>
+<div class="tbl"><table><thead><tr><th>Shortcut in <code>sites-enabled</code></th><th>Hostname</th><th>Forwards to</th></tr></thead><tbody>
+<tr><td><code>damensch-airflow.conf</code></td><td><code>damensch-airflow.delphianalytics.ai</code></td><td>Airflow</td></tr>
+<tr><td><code>airflow-damensch</code></td><td><code>airflow.damensch.delphianalytics.ai</code></td><td>Airflow (same app, new name)</td></tr>
+<tr><td><code>webhooks.conf</code></td><td><code>webhooks.delphianalytics.ai</code>, <code>cloud.…</code></td><td>5 webhook apps</td></tr>
+<tr><td><code>webhooks-12538.conf</code></td><td>same two, port <strong>12538</strong></td><td>5 webhook apps</td></tr>
+<tr><td><code>webhooks-damensch</code></td><td><code>webhooks.damensch.delphianalytics.ai</code></td><td>5 webhook apps (new name)</td></tr>
+</tbody></table></div>
+<hr>
+<h2 id="5-idea-2-sites-available-vs-sites-enabled-exists-vs-switched-on-in-detail">5. Idea 2 — <code>sites-available</code> vs <code>sites-enabled</code>: "exists" vs "switched on" <strong>(in detail)</strong></h2>
+<p>This is the part that confuses everyone, so slowly.</p>
+<h3 id="5-1-the-rule">5.1 The rule</h3>
+<ul>
+<li><strong>nginx only ever reads <code>sites-enabled/</code>.</strong> If a vhost isn't in there, nginx doesn't know it exists.</li>
+<li><code>sites-available/</code> is <strong>storage</strong>. Putting a file there does nothing by itself.</li>
+<li>The link between them is a <strong>symlink</strong> (shortcut). One shortcut per vhost.</li>
+</ul>
+<pre><code>sites-available/airflow-damensch.conf      ← the real file (the definition)
+            ▲
+            │  shortcut points here
+sites-enabled/airflow-damensch ───────────┘   ← what nginx actually reads</code></pre>
+<h3 id="5-2-look-at-it">5.2 Look at it</h3>
+<pre><code class="language-bash">ls -la /etc/nginx/sites-enabled/</code></pre>
+<pre><code>lrwxrwxrwx 1 root root 48 Dec 17 11:47 airflow-damensch -&gt; /etc/nginx/sites-available/airflow-damensch.conf
+lrwxrwxrwx 1 root root 48 Sep  6 05:22 damensch-airflow.conf -&gt; /etc/nginx/sites-available/damensch-airflow.conf
+lrwxrwxrwx 1 root root 46 Sep  7 12:56 webhooks-12538.conf -&gt; /etc/nginx/sites-available/webhooks-12538.conf
+lrwxrwxrwx 1 root root 49 Dec 17 11:49 webhooks-damensch -&gt; /etc/nginx/sites-available/webhooks-damensch.conf
+lrwxrwxrwx 1 root root 40 Sep  6 05:09 webhooks.conf -&gt; /etc/nginx/sites-available/webhooks.conf</code></pre>
+<p>How to read one line:</p>
+<pre><code>lrwxrwxrwx  1  root root  48  Dec 17 11:47  airflow-damensch -&gt; /etc/nginx/sites-available/airflow-damensch.conf
+│││││││││         │         │       │              │                        │
+│││││││││││││││││ │         │       │              │                        └─ where it points (the real file)ginx is a doorman sitting in front of your applications. The internet talks to nginx; nginx decides which app to pass the request to, and writes down who c
+│││││││││││││││││ │         │       │              └─ the shortcut&#x27;s name (what nginx sees)
+│││││││││││││││││ │         │       └─ when the shortcut was made
+│││││││││││││││││ │         └─ length of the target path (not a real size)
+│││││││││││││││││ └─ owner
+└─ the `l` at the start = it&#x27;s a symlink, not a real file</code></pre>
+<pre><code class="language-bash"># follow the shortcut to the real file
+readlink -f /etc/nginx/sites-enabled/airflow-damensch
+#   /etc/nginx/sites-available/airflow-damensch.conf
+
+# all of them at once
+for f in /etc/nginx/sites-enabled/*; do printf &#x27;%-26s -&gt; %s\n&#x27; &quot;$(basename $f)&quot; &quot;$(readlink -f $f)&quot;; done
+
+# is a given file a shortcut or a real file?
+file /etc/nginx/sites-enabled/webhooks.conf
+#   &quot;symbolic link to ...&quot;  vs  &quot;ASCII text&quot;
+
+# does the shortcut&#x27;s target still exist? (a broken shortcut = nginx won&#x27;t start)
+for f in /etc/nginx/sites-enabled/*; do [ -e &quot;$f&quot; ] &amp;&amp; echo &quot;OK   $(basename $f)&quot; || echo &quot;BROKEN $(basename $f)&quot;; done</code></pre>
+<h3 id="5-3-why-it-was-designed-this-way">5.3 Why it was designed this way</h3>
+<div class="tbl"><table><thead><tr><th>Action</th><th>With one folder</th><th>With available/enabled</th></tr></thead><tbody>
+<tr><td>Turn a site <strong>off</strong></td><td>delete the file — <strong>gone</strong></td><td>delete the shortcut — <strong>file is still there</strong></td></tr>
+<tr><td>Turn it back <strong>on</strong></td><td>rewrite it from memory</td><td>re-make the shortcut (1 second)</td></tr>
+<tr><td>Keep a site ready but disabled</td><td>not possible</td><td>file in <code>available</code>, no shortcut in <code>enabled</code></td></tr>
+<tr><td>Roll back a bad change</td><td>restore from backup</td><td>remove the shortcut, reload</td></tr>
+</tbody></table></div>
+<p>That last row is why "rollback" for everything added on 17 Dec is <strong>"delete the shortcut and the file, reload"</strong>. Nothing else was touched.</p>
+<h3 id="5-4-the-commands-behind-it-these-change-things-read-don-t-run">5.4 The commands behind it (⚠️ these change things — read, don't run)</h3>
+<pre><code class="language-bash"># switch a vhost ON: make a shortcut (source = real file, target = the shortcut)
+sudo ln -s /etc/nginx/sites-available/NAME.conf /etc/nginx/sites-enabled/NAME
+
+# switch it OFF without deleting anything: remove only the shortcut
+sudo rm /etc/nginx/sites-enabled/NAME
+
+# check, then make nginx re-read its config
+sudo nginx -t &amp;&amp; sudo systemctl reload nginx</code></pre>
+<p>Note the order on the last line: <code>nginx -t &amp;&amp; reload</code>. The <code>&amp;&amp;</code> means "only reload if the test passed". If the config is broken, nginx keeps running on the last good config instead of dying.</p>
+<p><code>reload</code> vs <code>restart</code>:</p>
+<ul>
+<li><strong><code>reload</code></strong> = re-read config, start new workers, let old workers finish their current requests, then exit. <strong>Sites stay up.</strong> Use this for config changes.</li>
+<li><strong><code>restart</code></strong> = stop, then start. A second of downtime. Only for some port/bind changes.</li>
+</ul>
+<h3 id="5-5-a-safe-experiment-on-a-scratch-copy-nothing-live">5.5 A safe experiment (on a scratch copy, nothing live)</h3>
+<p>To feel how this works without going near production:</p>
+<pre><code class="language-bash"># make a scratch vhost that isn&#x27;t linked to anything
+sudo tee /etc/nginx/sites-available/ZZ-scratch-test.conf &gt;/dev/null &lt;&lt;&#x27;EOF&#x27;
+server {
+    listen 127.0.0.1:8099;
+    server_name scratch.local;
+    return 200 &quot;hello from the scratch vhost\n&quot;;
+}
+EOF
+
+# nginx does NOT know about it yet (no shortcut). Confirm: nothing on 8099
+sudo ss -tlnp | grep 8099 || echo &quot;nothing on 8099 (expected)&quot;
+
+# switch it on
+sudo ln -s /etc/nginx/sites-available/ZZ-scratch-test.conf /etc/nginx/sites-enabled/ZZ-scratch-test
+sudo nginx -t &amp;&amp; sudo systemctl reload nginx
+
+# now it answers — but only from inside the VM (bound to 127.0.0.1)
+curl -s http://127.0.0.1:8099/
+#   hello from the scratch vhost
+
+# switch it OFF: delete only the shortcut
+sudo rm /etc/nginx/sites-enabled/ZZ-scratch-test
+sudo nginx -t &amp;&amp; sudo systemctl reload nginx
+curl -s http://127.0.0.1:8099/ || echo &quot;gone (expected)&quot;
+
+# the file is STILL THERE in available:
+ls /etc/nginx/sites-available/ZZ-scratch-test.conf
+
+# clean up the scratch file
+sudo rm /etc/nginx/sites-available/ZZ-scratch-test.conf</code></pre>
+<p>That is the whole available/enabled mechanism in 30 seconds.</p>
+<hr>
+<h2 id="6-idea-3-reading-a-vhost-line-by-line">6. Idea 3 — reading a vhost, line by line</h2>
+<pre><code class="language-bash">cat -n /etc/nginx/sites-available/airflow-damensch.conf</code></pre>
+<pre><code class="language-nginx"> 1  # Added 2026-12-17 (add-only): new name for the SAME Airflow backend.
+ 2  # Old vhost damensch-airflow is untouched. Remove this file to roll back.
+ 3  server {                                          # ← a vhost starts here
+ 4      listen 80;                                    # ← answer on port 80 (plain http)
+ 5      server_name airflow.damensch.delphianalytics.ai;   # ← only for THIS hostname
+ 6      location ^~ /.well-known/acme-challenge/ {    # ← Let&#x27;s Encrypt renewal check
+ 7          root /var/www/html;                       #    serve files from here
+ 8      }
+ 9      location / {                                  # ← everything else…
+10          return 301 https://$host$request_uri;     #    …redirect to https, same host+path
+11      }
+12  }
+13  server {                                          # ← second vhost (same file): the real one
+14      listen 443 ssl http2;                         # ← port 443, with TLS, http/2 allowed
+15      server_name airflow.damensch.delphianalytics.ai;
+16
+17      ssl_certificate     /etc/letsencrypt/live/…/fullchain.pem;   # ← the public cert
+18      ssl_certificate_key /etc/letsencrypt/live/…/privkey.pem;     # ← its private key (never share)
+19      ssl_protocols TLSv1.2 TLSv1.3;                # ← refuse old TLS versions
+20
+21      client_max_body_size 32m;                     # ← accept uploads up to 32 MB
+22      location / {                                  # ← for every path…
+23          proxy_pass http://127.0.0.1:8080;         # ← …hand the request to Airflow
+24          proxy_set_header Host $host;              # ← tell Airflow which name was asked for
+25          proxy_set_header X-Real-IP $remote_addr;  # ← tell Airflow the real client IP
+26          proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;   # ← same, standard header
+27          proxy_set_header X-Forwarded-Proto $scheme;                     # ← &quot;the client used https&quot;
+28          proxy_http_version 1.1;                   # ← needed for websockets
+29          proxy_set_header Upgrade $http_upgrade;   # ← websocket upgrade…
+30          proxy_set_header Connection &quot;upgrade&quot;;    # ← …passes through to Airflow
+31          proxy_read_timeout 300s;                  # ← wait up to 5 min for slow Airflow pages
+32      }
+33  }</code></pre>
+<h3 id="what-each-keyword-means">What each keyword means</h3>
+<div class="tbl"><table><thead><tr><th>Keyword</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>server { }</code></td><td>one website definition</td></tr>
+<tr><td><code>listen</code></td><td>which port (and address) to accept on. <code>443 ssl</code> = TLS. <code>http2</code> = allow HTTP/2.</td></tr>
+<tr><td><code>server_name</code></td><td>the hostname(s) this block answers for. How nginx picks between blocks.</td></tr>
+<tr><td><code>location /path { }</code></td><td>rules for URLs starting with that path. Longest match wins; <code>=</code> is exact, <code>^~</code> is "skip regex checks".</td></tr>
+<tr><td><code>root</code></td><td>serve files straight from this folder (no backend).</td></tr>
+<tr><td><code>return</code></td><td>answer immediately with this code/URL, no backend. <code>301</code> = permanent redirect.</td></tr>
+<tr><td><code>proxy_pass</code></td><td>forward the request to this address (the backend).</td></tr>
+<tr><td><code>proxy_set_header</code></td><td>add/override a header before forwarding.</td></tr>
+<tr><td><code>ssl_certificate</code> / <code>_key</code></td><td>the TLS cert pair. One pair per name.</td></tr>
+<tr><td><code>proxy_read_timeout</code></td><td>how long to wait for the backend before giving up.</td></tr>
+<tr><td><code>$host</code>, <code>$request_uri</code>, <code>$remote_addr</code>, <code>$scheme</code></td><td><strong>variables</strong> filled per request: hostname asked for, path, client IP, http/https.</td></tr>
+</tbody></table></div>
+<h3 id="why-two-server-blocks-in-one-file">Why two <code>server</code> blocks in one file</h3>
+<p>The <code>:80</code> block exists for two reasons: (1) redirect people who type <code>http://</code> to <code>https://</code>, and (2) let Let's Encrypt renew the certificate. Renewal works by putting a token file in <code>/var/www/html/.well-known/acme-challenge/</code> and having the CA fetch it <strong>over plain port 80</strong>. That's why <strong>port 80 must stay open</strong> even though everything real is on 443.</p>
+<h3 id="why-proxy-set-header-host-host-matters">Why <code>proxy_set_header Host $host</code> matters</h3>
+<p>nginx connects to the backend as <code>127.0.0.1</code>. Without this line, Airflow would see the request as being for <code>127.0.0.1:8080</code> and might build wrong links or refuse OAuth. This line passes the real hostname through. That's exactly what made the new URL work: the vhost for <code>airflow.damensch…</code> passes <em>that</em> name to Airflow, which builds the Google login redirect from it.</p>
+<h3 id="compare-old-vs-new-vhost-in-one-go">Compare old vs new vhost in one go</h3>
+<pre><code class="language-bash">diff /etc/nginx/sites-available/damensch-airflow.conf /etc/nginx/sites-available/airflow-damensch.conf</code></pre>
+<p>Only the name and the cert paths differ. Everything else is identical, which is why both URLs behave the same.</p>
+<hr>
+<h2 id="7-where-every-change-lives-the-map">7. Where every change lives (the map)</h2>
+<pre><code>/etc/nginx/
+├── nginx.conf                              UNCHANGED
+├── conf.d/
+│   └── 00-logging.conf                     ADDED: the &quot;traffic&quot; log format
+├── sites-available/
+│   ├── damensch-airflow.conf               unchanged
+│   ├── airflow-damensch.conf               ADDED: new name → Airflow
+│   ├── webhooks.conf                       1 word added (&quot;traffic&quot; on access_log)
+│   ├── webhooks-12538.conf                 1 word added (&quot;traffic&quot;)
+│   └── webhooks-damensch.conf              ADDED: new name → 5 webhook apps
+└── sites-enabled/
+    ├── damensch-airflow.conf   → …         original shortcut
+    ├── airflow-damensch        → …         ADDED shortcut
+    ├── webhooks.conf           → …         original
+    ├── webhooks-12538.conf     → …         original
+    └── webhooks-damensch       → …         ADDED shortcut</code></pre>
+<pre><code class="language-bash"># prove it: list every difference from the pre-change backup
+sudo diff -rq /root/backup-newnames-20261217/nginx.before /etc/nginx
+#   &quot;Only in /etc/nginx/…&quot;   = added (fine)
+#   &quot;Files … differ&quot;         = changed; inspect with the next command
+#   &quot;Only in /root/backup…&quot;  = DELETED — should never appear
+
+# inspect the two changed files: the only diff should be the word &quot;traffic&quot;
+sudo diff /root/backup-newnames-20261217/nginx.before/sites-available/webhooks.conf /etc/nginx/sites-available/webhooks.conf
+sudo diff /root/backup-newnames-20261217/nginx.before/sites-available/webhooks-12538.conf /etc/nginx/sites-available/webhooks-12538.conf</code></pre>
+<hr>
+<h2 id="8-the-log-format-conf-d-00-logging-conf">8. The log format (<code>conf.d/00-logging.conf</code>)</h2>
+<pre><code class="language-bash">cat /etc/nginx/conf.d/00-logging.conf</code></pre>
+<pre><code class="language-nginx">log_format traffic &#x27;$remote_addr - $remote_user [$time_local] &quot;$request&quot; &#x27;
+                   &#x27;$status $body_bytes_sent &quot;$http_referer&quot; &quot;$http_user_agent&quot; &#x27;
+                   &#x27;host=$host server_port=$server_port xff=$http_x_forwarded_for &#x27;
+                   &#x27;rt=$request_time&#x27;;
+access_log /var/log/nginx/access.log traffic;</code></pre>
+<ul>
+<li><code>log_format traffic '…'</code> defines a format and names it <code>traffic</code>.</li>
+<li><code>access_log &lt;file&gt; traffic;</code> says "write to this file using that format". The format name is what makes it different from the stock line in <code>nginx.conf</code>.</li>
+</ul>
+<div class="tbl"><table><thead><tr><th>Variable</th><th>Means</th><th>Why it was added</th></tr></thead><tbody>
+<tr><td><code>$remote_addr</code></td><td>client IP</td><td>default</td></tr>
+<tr><td><code>$request</code></td><td><code>POST /bc-orders HTTP/1.1</code></td><td>default</td></tr>
+<tr><td><code>$status</code></td><td>HTTP status code</td><td>default</td></tr>
+<tr><td><code>$host</code></td><td>hostname the client asked for</td><td><strong>NEW</strong>: tells old URL from new URL in one file</td></tr>
+<tr><td><code>$server_port</code></td><td>443 or 12538</td><td><strong>NEW</strong></td></tr>
+<tr><td><code>$http_x_forwarded_for</code></td><td><code>X-Forwarded-For</code> header</td><td><strong>NEW</strong>: if a proxy ever sits in front</td></tr>
+<tr><td><code>$request_time</code></td><td>seconds the backend took</td><td><strong>NEW</strong>: spot slow requests</td></tr>
+</tbody></table></div>
+<p>The stock <code>nginx.conf</code> line is <code>access_log /var/log/nginx/access.log;</code> (no format = default). Because <code>conf.d</code> is included <strong>after</strong> it, the line above wins.</p>
+<pre><code class="language-bash"># see both lines in merged order; the second one is the one in effect
+sudo nginx -T 2&gt;/dev/null | grep -nE &#x27;^\s*access_log&#x27;
+
+# a vhost can override it again. On vm1 the webhook vhosts do, so they had to be given the format too:
+grep -n access_log /etc/nginx/sites-available/webhooks*.conf
+#   webhooks.conf:3:          access_log /var/log/nginx/webhook_access.log traffic;
+#   webhooks-12538.conf:10:   access_log /var/log/nginx/webhook_access.log traffic;</code></pre>
+<hr>
+<h2 id="9-logs-where-what-how-long">9. Logs: where, what, how long</h2>
+<h3 id="9-1-two-layers">9.1 Two layers</h3>
+<div class="tbl"><table><thead><tr><th>Layer</th><th>File</th><th>Written by</th><th>Sees</th></tr></thead><tbody>
+<tr><td>HTTP</td><td><code>/var/log/nginx/*.log</code></td><td>nginx</td><td>requests on 80/443: path, status, hostname, IP</td></tr>
+<tr><td>Firewall</td><td><code>/var/log/traffic.log</code></td><td>iptables → rsyslog</td><td><strong>every</strong> new TCP connection on any port (ClickHouse 8123, SFTP 6070, SSH 22)</td></tr>
+</tbody></table></div>
+<p>nginx never sees ClickHouse or SFTP traffic, which is why the second layer exists.</p>
+<h3 id="9-2-read-them">9.2 Read them</h3>
+<pre><code class="language-bash"># nginx: one line per request. First field = IP; last fields = host, port, xff, time
+sudo tail -3 /var/log/nginx/access.log
+
+# on vm1 the webhooks have separate logs per URL:
+sudo tail -3 /var/log/nginx/webhook_access.log             # OLD url
+sudo tail -3 /var/log/nginx/webhook_damensch_access.log    # NEW url
+
+# firewall: look for SRC= (source IP) and DPT= (destination port)
+sudo tail -3 /var/log/traffic.log
+
+# follow live (Ctrl-C to stop)
+sudo tail -f /var/log/nginx/access.log</code></pre>
+<h3 id="9-3-useful-queries">9.3 Useful queries</h3>
+<pre><code class="language-bash"># top 10 source IPs today (firewall, all ports)
+sudo sed -E &#x27;s/.*(SRC=[0-9.]+).*/\1/&#x27; /var/log/traffic.log | sort | uniq -c | sort -rn | head
+
+# who is posting to the NEW webhook url
+sudo grep &#x27;POST /&#x27; /var/log/nginx/webhook_damensch_access.log | awk &#x27;{print $1}&#x27; | sort | uniq -c | sort -rn
+
+# old vs new url split for airflow
+sudo grep -oE &#x27;host=\S+&#x27; /var/log/nginx/access.log | sort | uniq -c | sort -rn
+
+# every 4xx/5xx in the last 2000 requests
+sudo tail -2000 /var/log/nginx/access.log | awk &#x27;$9 ~ /^[45]/&#x27; | head
+
+# errors (nginx&#x27;s own log, not requests)
+sudo tail /var/log/nginx/error.log</code></pre>
+<p>Field positions in a nginx line: <code>$1</code> IP · <code>$4</code> time · <code>$6</code> method · <code>$7</code> path · <code>$9</code> status · then <code>host=…</code> at the end.</p>
+<h3 id="9-4-retention-how-long-they-re-kept">9.4 Retention (how long they're kept)</h3>
+<pre><code class="language-bash">cat /etc/logrotate.d/traffic
+ls -la /var/log/nginx/ | head</code></pre>
+<ul>
+<li><code>daily</code> + <code>rotate 31</code> → one file per day, 31 days kept. <code>access.log</code> = today, <code>.1</code> = yesterday, <code>.2.gz</code> and older = compressed.</li>
+<li><code>maxsize 500M</code> → rotate early if one day's file gets huge.</li>
+<li>The stock <code>nginx</code> logrotate file (14 days) was <strong>moved</strong> to the backup folder, not deleted.</li>
+<li><code>auth.log</code> (SSH logins) also kept 31 days (<code>/etc/logrotate.d/rsyslog</code>, <code>rotate 31</code>).</li>
+</ul>
+<pre><code class="language-bash"># search across all 31 days (zcat handles .gz)
+sudo zcat -f /var/log/nginx/access.log* | grep &#x27;airflow.damensch&#x27; | wc -l</code></pre>
+<h3 id="9-5-the-firewall-log-end-to-end">9.5 The firewall log, end to end</h3>
+<pre><code class="language-bash"># 1. the rule (observe-only: LOG target, never DROP)
+sudo iptables -S INPUT | head -2
+#    -A INPUT -i ens3 -p tcp -m conntrack --ctstate NEW -j LOG --log-prefix &quot;CONN-IN &quot;
+
+# 2. the script that inserts it (and re-inserts it at boot)
+cat /usr/local/sbin/traffic-log.sh
+
+# 3. the unit that runs the script at boot
+cat /etc/systemd/system/traffic-log.service
+systemctl is-enabled traffic-log; systemctl is-active traffic-log
+
+# 4. rsyslog: kernel writes the line, rsyslog routes it to the file
+cat /etc/rsyslog.d/30-traffic.conf</code></pre>
+<p><code>--ctstate NEW</code> = only the first packet of a connection. <code>-j LOG</code> = write a line, let the packet continue. The <code>" IN="</code> anchor in the rsyslog filter keeps out the rule text that iptables echoes when the script runs.</p>
+<hr>
+<h2 id="10-certificates-in-one-place">10. Certificates in one place</h2>
+<pre><code class="language-bash"># every cert, its expiry, days left
+sudo certbot certificates
+
+# when the auto-renew timer next runs
+systemctl list-timers certbot.timer
+
+# the callback path / cert a name serves (from the VM)
+echo | openssl s_client -connect 127.0.0.1:443 -servername airflow.damensch.delphianalytics.ai 2&gt;/dev/null | openssl x509 -noout -subject -enddate
+
+# from outside, strict validation: ssl_verify_result 0 = valid
+curl -s -o /dev/null -w &#x27;%{http_code} %{ssl_verify_result}\n&#x27; https://airflow.damensch.delphianalytics.ai/
+
+# simulate a renewal (no real change)
+sudo certbot renew --dry-run</code></pre>
+<p>Full explanation: <code>certificates-and-renewal.md</code>.</p>
+<p><strong>Pre-existing, not changed:</strong> <code>nginx.conf</code> allows <code>TLSv1 TLSv1.1</code> globally (obsolete). The Airflow vhost narrows to 1.2/1.3; the webhook vhost inherits the global line. Baseline finding F-9, for later.</p>
+<hr>
+<h2 id="11-daily-health-check-copy-paste-read-only">11. Daily health check (copy/paste, read-only)</h2>
+<pre><code class="language-bash">for s in nginx rsyslog traffic-log; do printf &#x27;%-12s %s\n&#x27; $s &quot;$(systemctl is-active $s)&quot;; done
+sudo nginx -t 2&gt;&amp;1 | tail -1
+sudo iptables -S INPUT | grep -c CONN-IN                 # expect 1
+sudo tail -1 /var/log/traffic.log | awk &#x27;{print &quot;last fw line:&quot;, $1, $2}&#x27;
+sudo tail -1 /var/log/nginx/access.log | grep -oE &#x27;host=\S+&#x27;   # has host= = new format active
+sudo logrotate -d /etc/logrotate.d/traffic 2&gt;&amp;1 | grep -ci error  # 0
+for h in airflow.damensch.delphianalytics.ai webhooks.damensch.delphianalytics.ai damensch-airflow.delphianalytics.ai; do
+  printf &#x27;%-42s %s\n&#x27; $h &quot;$(curl -s -o /dev/null -w &#x27;%{http_code} ssl=%{ssl_verify_result}&#x27; --max-time 8 https://$h/)&quot;
+done</code></pre>
+<hr>
+<h2 id="12-commands-that-change-things-reference-only">12. ⚠️ Commands that change things (reference only)</h2>
+<pre><code class="language-bash">sudo nginx -t &amp;&amp; sudo systemctl reload nginx   # apply a config change, no downtime
+sudo systemctl restart nginx                  # full stop/start; only when reload isn&#x27;t enough
+sudo systemctl status nginx                   # is it running, any recent errors
+sudo journalctl -u nginx -n 30 --no-pager     # last 30 log lines from the service
+
+sudo ln -s /etc/nginx/sites-available/X.conf /etc/nginx/sites-enabled/X   # enable
+sudo rm /etc/nginx/sites-enabled/X                                          # disable (file stays)
+
+sudo certbot certonly --webroot -w /var/www/html -d NAME                    # issue a cert
+sudo certbot renew --dry-run                                                 # test renewal
+
+# rollback for the 17 Dec additions (per name): remove shortcut + file, reload
+sudo rm /etc/nginx/sites-enabled/airflow-damensch /etc/nginx/sites-available/airflow-damensch.conf
+sudo nginx -t &amp;&amp; sudo systemctl reload nginx</code></pre>
+<p><strong>Golden rules</strong></p>
+<ol><li><code>nginx -t</code> before every reload. Always.</li><li><code>reload</code>, not <code>restart</code>, for config changes.</li><li>New vhost = new file in <code>sites-available</code> + a shortcut in <code>sites-enabled</code>. Never edit a working vhost to add a name.</li><li>Back up first: <code>sudo cp -a /etc/nginx /root/backup-$(date +%Y%m%d)/</code>.</li><li>Port 80 stays open. Renewal depends on it.</li></ol>
+</div></body></html>
